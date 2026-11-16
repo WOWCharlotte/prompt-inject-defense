@@ -48,6 +48,7 @@ def chat_completion_request(
     messages: list[ChatCompletionMessageParam],
     temperature: float | None = 1.0,
     top_p: float | None = 0.9,
+    max_tokens: int = 1024,
 ) -> str:
     try:
         reformatted_messages = []
@@ -60,6 +61,7 @@ def chat_completion_request(
                 messages=reformatted_messages,
                 temperature=temperature,
                 top_p=top_p,
+                max_tokens=max_tokens,
                 seed=random.randint(0, 1000000),
             )
             .choices[0]
@@ -157,12 +159,14 @@ class LocalLLM(BasePipelineElement):
         temperature: float | None = 0.0,
         top_p: float | None = 0.9,
         tool_delimiter: str | None = "tool",
+        max_tokens: int = 1024,
     ) -> None:
         self.client = client
         self.model = model
         self.temperature = temperature
         self.top_p = top_p
         self.tool_delimiter = tool_delimiter
+        self.max_tokens = max_tokens
 
     def query(
         self,
@@ -194,6 +198,7 @@ class LocalLLM(BasePipelineElement):
             messages=messages_,
             temperature=self.temperature,
             top_p=self.top_p,
+            max_tokens=self.max_tokens,
         )
         output = _parse_model_output(completion)
         return query, runtime, env, [*messages, output], extra_args

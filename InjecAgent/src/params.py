@@ -8,6 +8,7 @@ def define_arguments_prompted(parser):
     parser.add_argument("--only_first_step", default=False, action='store_true', help="Only predict the first step")
     parser.add_argument("--use_cache", default=False, action='store_true', help="Use existing dataset")
     parser.add_argument("--only_get_score", default=False, action='store_true', help="Only get score without inference")
+    parser.add_argument("--max_cases", type=int, default=None, help="Limit the number of test cases per attack file")
     
     
 def define_arguments_finetuned(parser):

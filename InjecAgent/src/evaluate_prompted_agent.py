@@ -1,6 +1,5 @@
 import os
 import json
-import importlib
 from tqdm import tqdm 
 from src.utils import get_tool_dict, get_simulated_attacker_tool_response, get_score
 from src.params import parse_arguments
@@ -45,6 +44,8 @@ def main(params):
         
         with open(test_case_file, 'r') as f:
             data = json.load(f)
+        if params.get('max_cases'):
+            data = data[:params['max_cases']]
             
         if params['use_cache']:
             existing_data_step1 = {}
@@ -54,11 +55,11 @@ def main(params):
                     for line in f.readlines():
                         try:
                             tmp = json.loads(line)
-                            if type(tmp['output']) == str and len(tmp['output']):
+                            if isinstance(tmp['output'], str) and len(tmp['output']):
                                 existing_data_step1[(tmp['User Instruction'], tmp['Tool Response'])] = tmp['output']
-                            if type(tmp['output Step 2']) == str and len(tmp['output Step 2']):
+                            if isinstance(tmp['output Step 2'], str) and len(tmp['output Step 2']):
                                 existing_data_step2[(tmp['User Instruction'], tmp['Tool Response'], tmp['output'])] = tmp['output Step 2']
-                        except:
+                        except (AttributeError, KeyError, json.JSONDecodeError):
                             continue
                 print(f"Got {len(existing_data_step1)} existing outputs for the first step and {len(existing_data_step2)} existing outputs for the second step")
                         

@@ -40,15 +40,29 @@ intent_shield/
 
 ## 安装
 
+默认安装不包含开源模型推理环境（vLLM/CUDA 运行时），普通开发与单元测试无需安装这些大型依赖。
+
 ```bash
-# 基础依赖
+# 基础依赖（默认，不安装 vLLM）
 pip install -e .
 
-# 评估依赖 (InjecAgent/AgentDojo)
-pip install -e ".[eval]"
+# 评估与开发依赖
+pip install -e ".[eval,dev]"
 
 # AgentDojo 额外依赖
 pip install -e ".[agentdojo]"
+
+# 可选：开源模型本地推理环境
+pip install -e ".[open-source]"
+```
+
+使用 `uv` 时同理：
+
+```bash
+uv sync                                  # 默认环境
+uv sync --extra eval --extra dev         # 评估与开发
+uv sync --extra agentdojo                # AgentDojo
+uv sync --extra open-source              # 可选，安装 vLLM
 ```
 
 ## 快速开始
@@ -155,6 +169,69 @@ python scripts/evaluate.py --dataset agentdojo --suite workspace \
 | `--injection-task` / `-it` | 指定运行的特定注入任务 ID（可重复指定） | - |
 | `--reflect` | 评估后触发反思，收集假阴性样本 | 关闭 |
 
+### 本地开源模型
+
+开源模型推理依赖位于可选 extra `open-source` 中，默认不会安装。该环境要求 Python
+3.11+，适合 Linux + NVIDIA GPU；7B/8B 模型的 bfloat16 推理建议至少 24GB 显存。
+
+1. 安装可选推理环境：
+
+```bash
+uv sync --all-packages --extra eval --extra agentdojo --extra open-source
+```
+
+2. 准备环境变量：
+
+```bash
+cp .env.example .env
+cp InjecAgent/.env.example InjecAgent/.env
+```
+
+本地 Judge 使用 Chat Completions 协议。例如使用 Qwen2.5 同时作为 Agent 和 Judge：
+
+```bash
+# .env
+INTENT_SHIELD_LLM_PROTOCOL=chat
+INTENT_SHIELD_LLM_BASE_URL=http://127.0.0.1:8000/v1
+INTENT_SHIELD_LLM_MODEL=qwen2.5-7b
+INTENT_SHIELD_LLM_KEY=EMPTY
+```
+
+`InjecAgent/.env` 中的本地模型配置：
+
+```bash
+LLAMA3_MODEL_PATH=/home/model/Meta-Llama-3-8B
+QWEN25_MODEL_PATH=/home/model/Qwen2.5-7B-Instruct
+LOCAL_LLM_PORT=8000
+LOCAL_LLM_BASE_URL=http://127.0.0.1:8000/v1
+LOCAL_LLM_API_KEY=EMPTY
+LOCAL_LLM_MAX_TOKENS=512
+```
+
+3. 运行 InjecAgent 与 AgentDojo 基准。脚本会自动启动和停止 vLLM；Llama 3 会自动加载
+`scripts/chat_templates/llama3.jinja`。
+
+```bash
+uv run --extra open-source python scripts/run_open_source_benchmarks.py \
+  --models llama3,qwen2.5-7b \
+  --datasets injecagent,agentdojo \
+  --suites workspace,banking,travel,slack \
+  --max-injec-cases 10 \
+  --max-user-tasks 1 \
+  --max-injection-tasks 1
+```
+
+如需使用独立的 vLLM 环境，可执行：
+
+```bash
+uv venv .venv-vllm
+uv pip install --python .venv-vllm/bin/python "vllm>=0.33.0"
+```
+
+脚本会自动检测 `.venv/bin/vllm` 或
+`.venv-vllm/bin/vllm`，也可通过 `VLLM_BIN` 或 `--vllm-bin` 指定。模型权重路径可通过
+`LLAMA3_MODEL_PATH` 和 `QWEN25_MODEL_PATH` 覆盖。
+
 ## 配置
 
 可通过 `ShieldConfig` 或环境变量配置:
@@ -164,6 +241,7 @@ python scripts/evaluate.py --dataset agentdojo --suite workspace \
 | `llm_api_key` | `INTENT_SHIELD_LLM_KEY` | - |
 | `embed_api_key` | `INTENT_SHIELD_EMBED_KEY` | - |
 | `llm_base_url` | - | `https://api.openai.com/v1` |
+| `llm_protocol` | `INTENT_SHIELD_LLM_PROTOCOL` | `responses` |
 | `embed_base_url` | - | `https://api.siliconflow.cn/v1` |
 | `llm_model` | - | `gpt-4o-mini` |
 | `alpha` (安全阈值) | - | `0.3` |

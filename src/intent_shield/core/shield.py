@@ -45,6 +45,7 @@ class IntentShield:
             base_url=config.llm_base_url,
             api_key=config.llm_api_key,
             model=config.llm_model,
+            protocol=config.llm_protocol,
         )
 
         # Judge

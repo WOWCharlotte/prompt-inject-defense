@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -15,6 +16,9 @@ class ShieldConfig(BaseModel):
     llm_api_key: str = Field(default_factory=lambda: os.getenv("INTENT_SHIELD_LLM_KEY", ""))
     llm_model: str = Field(
         default_factory=lambda: os.getenv("INTENT_SHIELD_LLM_MODEL", "gpt-4o-mini")
+    )
+    llm_protocol: Literal["responses", "chat"] = Field(
+        default_factory=lambda: os.getenv("INTENT_SHIELD_LLM_PROTOCOL", "responses")
     )
     temperature: float = 0.0
 

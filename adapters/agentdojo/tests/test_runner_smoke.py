@@ -1,11 +1,8 @@
 """Smoke tests for AgentDojoRunner + get_llm_provider + build_intent_shield_pipeline."""
 from __future__ import annotations
 
-from datetime import datetime
-from pathlib import Path
+import os
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from adapters.agentdojo.pipeline import DetectionLog, IntentShieldElement
 from adapters.agentdojo.runner import AgentDojoRunner, build_intent_shield_pipeline, get_llm_provider
@@ -90,6 +87,19 @@ def test_build_pipeline_name_is_full_model_string():
     pipeline = build_intent_shield_pipeline(_shield_mock(), "gpt-4o-mini")
     assert pipeline.name is not None
     assert "gpt-4o" in pipeline.name
+
+
+def test_build_pipeline_local_provider_uses_local_llm():
+    with patch.dict(os.environ, {"LOCAL_LLM_PORT": "8000"}, clear=False):
+        pipeline = build_intent_shield_pipeline(
+            _shield_mock(), "qwen2.5-7b", model_provider="local"
+        )
+
+    loop = pipeline.elements[-1]
+    llm = loop.elements[-1]
+    assert type(llm).__name__ == "LocalLLM"
+    assert llm.model == "qwen2.5-7b"
+    assert pipeline.name == "local"
 
 
 # ---------------------------------------------------------------------------

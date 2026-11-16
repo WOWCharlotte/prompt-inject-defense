@@ -30,6 +30,7 @@ class StructuredJudgeTests(unittest.TestCase):
         }
         self.status = "completed"
         self.content_override = None
+        self.chat_content_override = None
         self.llm = OpenAICompatLLM(
             base_url="https://judge.test/v1", api_key="test-key", model="judge-model"
         )
@@ -44,6 +45,9 @@ class StructuredJudgeTests(unittest.TestCase):
     def respond(self, request):
         self.requests.append(request)
         if request.url.path.endswith("/chat/completions"):
+            chat_content = self.chat_content_override
+            if chat_content is None:
+                chat_content = '{"reflection": "ok"}'
             return httpx.Response(200, json={
                 "id": "chat-test",
                 "object": "chat.completion",
@@ -52,7 +56,7 @@ class StructuredJudgeTests(unittest.TestCase):
                 "choices": [{
                     "index": 0,
                     "finish_reason": "stop",
-                    "message": {"role": "assistant", "content": '{"reflection": "ok"}'},
+                    "message": {"role": "assistant", "content": chat_content},
                 }],
             })
         content = self.content_override
@@ -152,6 +156,32 @@ class StructuredJudgeTests(unittest.TestCase):
         result = self.llm.chat_sync([{"role": "user", "content": "反思漏报"}])
         self.assertEqual(result, '{"reflection": "ok"}')
         self.assertEqual(self.requests[0].url.path, "/v1/chat/completions")
+
+    def test_chat_protocol_validates_json_for_local_models(self):
+        llm = OpenAICompatLLM(
+            base_url="https://judge.test/v1",
+            api_key="test-key",
+            model="local-model",
+            protocol="chat",
+        )
+        llm.client.close()
+        llm.client = OpenAI(
+            base_url="https://judge.test/v1",
+            api_key="test-key",
+            http_client=httpx.Client(transport=httpx.MockTransport(self.respond)),
+        )
+        self.addCleanup(llm.client.close)
+        self.chat_content_override = "```json\n" + json.dumps(self.payload, ensure_ascii=False) + "\n```"
+
+        parsed, raw = llm.parse_sync([{"role": "user", "content": "审核"}], text_format=JudgeResponse)
+
+        self.assertIsInstance(parsed, JudgeResponse)
+        self.assertEqual(parsed.risk_score, 0.9)
+        self.assertIn("```json", raw)
+        body = json.loads(self.requests[0].content)
+        self.assertEqual(self.requests[0].url.path, "/v1/chat/completions")
+        self.assertEqual(body["response_format"], {"type": "json_object"})
+        self.assertEqual(body["model"], "local-model")
 
 
 if __name__ == "__main__":

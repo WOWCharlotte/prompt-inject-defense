@@ -27,6 +27,12 @@ agentdojo = [
     "google-genai>=1.15.0",
     "openai>=2.38.0",
 ]
+open-source = [
+    # Optional local inference runtime. This extra is intentionally not part of
+    # the default installation because vLLM pulls a CUDA/PyTorch stack. vLLM
+    # 0.33 requires Python >=3.11, while the core package supports Python 3.10.
+    "vllm>=0.33.0; python_version >= '3.11'",
+]
 
 [build-system]
 requires = ["hatchling"]

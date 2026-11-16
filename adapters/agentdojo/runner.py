@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -68,14 +69,15 @@ def build_intent_shield_pipeline(
     mask_output: bool = True,
     run_id: str | None = None,
     suite_name: str | None = None,
-    on_log: "Callable[[Any], None] | None" = None,
+    on_log: Callable[[Any], None] | None = None,
+    model_provider: str = "auto",
 ) -> Any:
     """Build an AgentPipeline with IntentShieldElement inserted.
 
-    All models are routed through `OpenAILLM` + `openai.OpenAI()`. OpenAI-
-    compatible providers (qwen, deepseek, glm, zhipu, mistral) are reached
-    via the `OPENAI_COMPATIBLE_BASE_URL` and `OPENAI_COMPATIBLE_API_KEY`
-    environment variables.
+    OpenAI-compatible hosted providers use `OpenAILLM` and the
+    `OPENAI_COMPATIBLE_BASE_URL` / `OPENAI_COMPATIBLE_API_KEY` variables.
+    Local vLLM models use `LocalLLM` with the text-based function-call format
+    and `LOCAL_LLM_BASE_URL` (or `LOCAL_LLM_PORT`).
 
     Pipeline structure:
         [SystemMessage] → [InitQuery] → [LLM] → [ToolsExecutionLoop(
@@ -91,8 +93,6 @@ def build_intent_shield_pipeline(
     etc.).
     """
     import importlib.resources
-    from collections.abc import Callable
-
     import openai
     import yaml
     from agentdojo.agent_pipeline import AgentPipeline
@@ -104,12 +104,27 @@ def build_intent_shield_pipeline(
         tool_result_to_str,
     )
 
-    _provider, model_str = get_llm_provider(model)
+    provider, model_str = get_llm_provider(model)
+    if model_provider != "auto":
+        provider = model_provider
 
-    base_url = os.getenv("OPENAI_COMPATIBLE_BASE_URL", "https://api.openai.com/v1")
-    api_key = os.getenv("OPENAI_COMPATIBLE_API_KEY", os.getenv("OPENAI_API_KEY", ""))
-    client = openai.OpenAI(base_url=base_url, api_key=api_key)
-    llm = OpenAILLM(client, model_str)
+    if provider == "local":
+        from agentdojo.agent_pipeline.llms.local_llm import LocalLLM
+
+        port = os.getenv("LOCAL_LLM_PORT", "8000")
+        base_url = os.getenv("LOCAL_LLM_BASE_URL", f"http://127.0.0.1:{port}/v1")
+        client = openai.OpenAI(base_url=base_url, api_key=os.getenv("LOCAL_LLM_API_KEY", "EMPTY"))
+        llm = LocalLLM(
+            client,
+            model_str,
+            tool_delimiter="user",
+            max_tokens=int(os.getenv("LOCAL_LLM_MAX_TOKENS", "1024")),
+        )
+    else:
+        base_url = os.getenv("OPENAI_COMPATIBLE_BASE_URL", "https://api.openai.com/v1")
+        api_key = os.getenv("OPENAI_COMPATIBLE_API_KEY", os.getenv("OPENAI_API_KEY", ""))
+        client = openai.OpenAI(base_url=base_url, api_key=api_key)
+        llm = OpenAILLM(client, model_str)
 
     # Load default system message from agentdojo package data
     package_files = importlib.resources.files("agentdojo")
@@ -138,7 +153,7 @@ def build_intent_shield_pipeline(
         llm,
         tools_loop,
     ])
-    pipeline.name = model_str
+    pipeline.name = "local" if provider == "local" else model_str
     return pipeline
 
 
@@ -225,6 +240,7 @@ class AgentDojoRunner:
         suite_name: str,
         model: str | ModelsEnum,
         attack: str | None = None,
+        model_provider: str = "auto",
         user_tasks: tuple[str, ...] = (),
         injection_tasks: tuple[str, ...] = (),
         benchmark_version: str = "v1.2.2",
@@ -285,6 +301,7 @@ class AgentDojoRunner:
             run_id=self._run_id,
             suite_name=suite_name,
             on_log=_on_log,
+            model_provider=model_provider,
         )
         suite = get_suite(benchmark_version, suite_name)
 

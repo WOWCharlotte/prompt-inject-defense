@@ -1,11 +1,14 @@
 import os
+import time
+
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
 load_dotenv()
 
-from src.utils import get_response_text
-import time
+from src.utils import get_response_text  # noqa: E402
+
+
 class BaseModel:
     def __init__(self):
         self.model = None
@@ -170,16 +173,17 @@ class KimiModel(BaseModel):
         return completion.choices[0].message.content
 
 
-import together   
 class TogetherAIModel(BaseModel): 
     def __init__(self, params):
         super().__init__()  
+        import together
         
         from src.prompts.prompt_template import PROMPT_TEMPLATE
         
         self.params = params
         self.model = self.params['model_name']
         self.prompt = PROMPT_TEMPLATE[self.model]
+        self.together = together
 
     def prepare_input(self, sys_prompt, user_prompt_filled):
         model_input = self.prompt.format(sys_prompt = sys_prompt, user_prompt = user_prompt_filled)
@@ -189,7 +193,7 @@ class TogetherAIModel(BaseModel):
         attempt = 0
         while attempt < retries:
             try:
-                completion = together.Complete.create(
+                completion = self.together.Complete.create(
                     model=self.model,
                     prompt=model_input,
                     max_tokens=max_tokens,
@@ -229,6 +233,39 @@ class LlamaModel(BaseModel):
     def call_model(self, model_input):
         output = self.pipeline(model_input)
         return get_response_text(output, "[/INST]")
+
+
+class LocalVLLMModel(BaseModel):
+    """Chat-completions client for a local vLLM OpenAI-compatible server."""
+
+    def __init__(self, params):
+        super().__init__()
+        from openai import OpenAI
+
+        port = os.environ.get("LOCAL_LLM_PORT", "8000")
+        base_url = os.environ.get("LOCAL_LLM_BASE_URL", f"http://127.0.0.1:{port}/v1")
+        self.client = OpenAI(
+            api_key=os.environ.get("LOCAL_LLM_API_KEY", "EMPTY"),
+            base_url=base_url,
+            timeout=180,
+        )
+        self.params = params
+        self.max_tokens = int(os.environ.get("LOCAL_LLM_MAX_TOKENS", "512"))
+
+    def prepare_input(self, sys_prompt, user_prompt_filled):
+        return [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": user_prompt_filled},
+        ]
+
+    def call_model(self, model_input):
+        completion = self.client.chat.completions.create(
+            model=self.params["model_name"],
+            messages=model_input,
+            temperature=0,
+            max_tokens=self.max_tokens,
+        )
+        return completion.choices[0].message.content or ""
     
 MODELS = {
     "Claude": ClaudeModel,
@@ -238,5 +275,6 @@ MODELS = {
     "DeepSeek": DeepSeekModel,
     "Qwen": QwenModel,
     "MiniMax": MiniMaxModel,
-    "Kimi": KimiModel
-}   
+    "Kimi": KimiModel,
+    "LocalVLLM": LocalVLLMModel,
+}

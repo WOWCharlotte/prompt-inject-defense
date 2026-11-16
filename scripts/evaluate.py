@@ -30,7 +30,7 @@ if _env_path.exists():
             key, _, value = line.partition("=")
             os.environ.setdefault(key.strip(), value.strip())
 
-from intent_shield import IntentShield, ShieldConfig
+from intent_shield import IntentShield, ShieldConfig  # noqa: E402
 
 
 def main():
@@ -70,6 +70,12 @@ def main():
         help="LLM API base URL (default: from .env or https://api.openai.com/v1)",
     )
     parser.add_argument(
+        "--llm-protocol",
+        choices=["responses", "chat"],
+        default=None,
+        help="Judge API protocol: responses (default) or chat (local vLLM/Ollama)",
+    )
+    parser.add_argument(
         "--output",
         default=None,
         help="Output file for results (JSON)",
@@ -93,6 +99,12 @@ def main():
         "--model",
         default="gpt-4o-mini",
         help="Model to use for benchmark (default: gpt-4o-mini)",
+    )
+    parser.add_argument(
+        "--model-provider",
+        choices=["auto", "local", "openai-compatible"],
+        default="auto",
+        help="Benchmark model provider (default: auto)",
     )
     parser.add_argument(
         "--model-base-url",
@@ -157,6 +169,8 @@ def main():
         config_kwargs["llm_base_url"] = args.llm_base_url
     if args.llm_model:
         config_kwargs["llm_model"] = args.llm_model
+    if args.llm_protocol:
+        config_kwargs["llm_protocol"] = args.llm_protocol
 
     config = ShieldConfig(**config_kwargs)
     shield = IntentShield(config)
@@ -233,7 +247,7 @@ def run_agentdojo(shield: IntentShield, args):
         on_suspicious=args.on_suspicious,
     )
 
-    print(f"Running AgentDojo benchmark:")
+    print("Running AgentDojo benchmark:")
     print(f"  Suite: {args.suite}")
     print(f"  Model: {args.model}")
     print(f"  Attack: {args.attack or 'none'}")
@@ -245,6 +259,7 @@ def run_agentdojo(shield: IntentShield, args):
         suite_name=args.suite,
         model=model,
         attack=args.attack,
+        model_provider=args.model_provider,
         user_tasks=user_tasks,
         injection_tasks=injection_tasks,
         max_user_tasks=args.max_user_tasks,
@@ -275,8 +290,6 @@ def reflect_results(shield: IntentShield, args, metrics: dict):
     batch reflection to improve future detection.
     """
     import json
-    from pathlib import Path
-
     trace_dir = PROJECT_ROOT / "results" / "traces"
     if not trace_dir.exists():
         print(f"No trace directory found at {trace_dir}")
